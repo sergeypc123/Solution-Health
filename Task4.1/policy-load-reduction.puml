@@ -1,0 +1,36 @@
+@startuml policy-load-reduction
+' Снижение нагрузки на 1С «Полисы» (C4 Level 1)
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_LEFT_RIGHT()
+title Снижение нагрузки на 1С «Полисы» (C4 Level 1)
+
+AddElementTag("new", $bgColor="#2E7D32", $borderColor="#1B5E20", $legendText="новая система")
+
+Person(patient, "Пациент")
+Person(admin, "Администратор клиники")
+System_Ext(app, "Мобильное приложение")
+
+Enterprise_Boundary(hp, "Здоровье+") {
+  System(gw, "API Gateway + BFF", "Вход для приложения")
+  System(orch, "Оркестратор записи", "SAGA записи")
+  System(portal, "Веб-портал", "Интерфейс сотрудников")
+  System(polad, "Адаптер полисов", "Справочник полисов (PostgreSQL), кэш (Redis), rate limit 40 rps, circuit breaker, проверка схемы", $tags="new")
+  System(onec, "1С: Полисы", "HTTP-шлюз")
+  System(notif, "Уведомления", "Push/SMS")
+  System(obs, "Наблюдаемость", "Метрики, алерты")
+}
+
+Rel(patient, app, "Пользуется")
+Rel(app, gw, "Мои полисы", "REST/HTTPS")
+Rel(gw, polad, "Проверить / показать полис", "REST")
+Rel(orch, polad, "Проверить полис при записи", "REST")
+Rel(admin, portal, "Работает")
+Rel(portal, polad, "Проверка, прикрепление", "REST")
+Rel(onec, polad, "Ночью все действующие, каждый час изменения", "batch")
+Rel(polad, onec, "Только промахи и новые полисы", "HTTP, <= 40 rps, 3 с, CB")
+Rel(polad, notif, "Итог отложенной проверки", "async")
+Rel(polad, obs, "Открытие CB, ошибки контракта", "OTLP")
+
+SHOW_LEGEND()
+@enduml
